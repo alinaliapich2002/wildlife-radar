@@ -120,11 +120,28 @@ function trendCard(trend) {
   if(links.childElementCount){links.prepend(el('span','Связанные кейсы','field-title'));n.append(links);}
   return n;
 }
+function archivedSignalCard(signal) {
+  const n=signalCard(signal);n.classList.add('archived-analysis');
+  const label=n.querySelector('.analysis-meta');
+  if(label)label.prepend(el('span','АРХИВ','analysis-archived'));
+  if(signal.archived_at)field(n,'В архиве с',date(signal.archived_at.slice(0,10)));
+  return n;
+}
+function archivedTrendCard(trend) {
+  const n=trendCard(trend);n.classList.add('archived-analysis');
+  const label=n.querySelector('.analysis-level');
+  if(label)label.textContent='АРХИВ · '+label.textContent;
+  if(trend.archived_at)field(n,'В архиве с',date(trend.archived_at.slice(0,10)));
+  return n;
+}
 function renderAnalysis() {
   const signals=data.signals||[],trends=data.trends||[];
+  const archived=[...(data.archived_signals||[]).map(archivedSignalCard),...(data.archived_trends||[]).map(archivedTrendCard)];
   $('#analysis-updated').textContent=data.analysis_updated_at?'Анализ обновлён: '+date(data.analysis_updated_at.slice(0,10)):'Анализ ещё не запускался';
   $('#signal-items').replaceChildren(...signals.map(signalCard));
   $('#trend-items').replaceChildren(...trends.map(trendCard));
+  $('#archived-items').replaceChildren(...archived);
+  $('#analysis-archive').hidden=!archived.length;
   if(!signals.length)$('#signal-items').append(el('p','Сигналы появятся после первого автоматического анализа семантически обогащённых кейсов.','empty'));
   if(!trends.length)$('#trend-items').append(el('p','Пока нет достаточных оснований объединить сигналы в тренды. Это не означает отсутствия интересных единичных сигналов.','empty'));
 }
