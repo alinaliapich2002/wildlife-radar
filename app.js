@@ -68,6 +68,67 @@ function openCase(id) {
   const target = document.getElementById('case-' + id);
   if (target) { target.scrollIntoView({behavior:'smooth', block:'start'}); target.focus({preventScroll:true}); }
 }
+
+function linkedCaseList(ids) {
+  const box=el('div',undefined,'analysis-links');
+  (ids||[]).forEach(id=>{
+    const c=data.cards.find(x=>x.id===id);
+    if(!c)return;
+    const link=el('a',c.venue+' — '+(c.digest_title||c.title));
+    link.href=caseURL(c);
+    link.addEventListener('click',event=>{event.preventDefault();openCase(c.id);});
+    box.append(link);
+  });
+  return box;
+}
+function signalCard(signal) {
+  const n=el('article',undefined,'analysis-card signal-card');
+  n.id='signal-'+signal.id;
+  const meta=el('div',undefined,'analysis-meta');
+  meta.append(el('span','СИГНАЛ','tag'));
+  if(signal.potential)meta.append(el('span','ПЕРСПЕКТИВНЫЙ СИГНАЛ','analysis-potential'));
+  n.append(meta,el('h3',signal.title),el('p',signal.essence));
+  field(n,'Мотивы и интересы аудитории',signal.audience_motives);
+  if(signal.source_industries?.length)field(n,'Отрасли-источники',signal.source_industries.join(' · '));
+  if(signal.potential_reason)field(n,'Почему стоит наблюдать',signal.potential_reason);
+  const links=linkedCaseList(signal.case_ids);
+  if(links.childElementCount){links.prepend(el('span','Связанные кейсы','field-title'));n.append(links);}
+  return n;
+}
+function trendCard(trend) {
+  const n=el('article',undefined,'analysis-card trend-card');
+  const label=trend.level==='stable'?'УСТОЙЧИВЫЙ ТРЕНД':'ФОРМИРУЮЩИЙСЯ ТРЕНД';
+  n.append(el('div',label,'analysis-level'),el('h3',trend.title));
+  field(n,'Суть тренда',trend.essence);
+  field(n,'Темы, посылы и мотивы аудитории',trend.audience_motives);
+  field(n,'Способы и механики реализации',trend.mechanics);
+  field(n,'География и индустрии',trend.geography_industries);
+  field(n,'Динамика развития',trend.dynamics);
+  if(trend.signal_ids?.length){
+    const related=el('div',undefined,'analysis-links');
+    related.append(el('span','Связанные сигналы','field-title'));
+    trend.signal_ids.forEach(id=>{
+      const s=(data.signals||[]).find(x=>x.id===id);
+      if(!s)return;
+      const link=el('a',s.title);link.href='#signal-'+id;
+      link.addEventListener('click',event=>{event.preventDefault();document.getElementById('signal-'+id)?.scrollIntoView({behavior:'smooth',block:'center'});});
+      related.append(link);
+    });
+    n.append(related);
+  }
+  const links=linkedCaseList(trend.case_ids);
+  if(links.childElementCount){links.prepend(el('span','Связанные кейсы','field-title'));n.append(links);}
+  return n;
+}
+function renderAnalysis() {
+  const signals=data.signals||[],trends=data.trends||[];
+  $('#analysis-updated').textContent=data.analysis_updated_at?'Анализ обновлён: '+date(data.analysis_updated_at.slice(0,10)):'Анализ ещё не запускался';
+  $('#signal-items').replaceChildren(...signals.map(signalCard));
+  $('#trend-items').replaceChildren(...trends.map(trendCard));
+  if(!signals.length)$('#signal-items').append(el('p','Сигналы появятся после первого автоматического анализа семантически обогащённых кейсов.','empty'));
+  if(!trends.length)$('#trend-items').append(el('p','Пока нет достаточных оснований объединить сигналы в тренды. Это не означает отсутствия интересных единичных сигналов.','empty'));
+}
+
 function issue(c){
   const n=el('article',undefined,'issue');
   const actions=el('div',undefined,'issue-actions');
@@ -96,7 +157,7 @@ function issue(c){
   const full=el('details'),heading=el('summary','Полная текстовая сводка со всеми кейсами');full.append(heading,actions,post);n.append(full);return n;
 }
 window.addEventListener('hashchange',()=>{if(data&&location.hash.startsWith('#case-'))openCase(location.hash.slice(6));});
-fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{data=d;$('#updated').textContent='Проверено: '+date(d.checked_at);const stale=d.last_successful_scan&&Date.now()-new Date(d.last_successful_scan)>9*86400000;$('#notice').textContent=d.pilot?'Пилотная подборка. Автоматический сбор ещё не включён. Исторические кейсы отмечены отдельно.':stale?'Обновление задерживается. Ниже — последняя успешно опубликованная подборка.':'Последний успешный сбор: '+date((d.last_successful_scan||'').slice(0,10))+'. Новые кейсы и ранее найденные практики доступны в архиве.';render();if(location.hash.startsWith('#case-'))openCase(location.hash.slice(6));$('#issues').replaceChildren(...(d.issues||[]).map(issue));$('#directions').replaceChildren(...(d.directions||[]).map(issue));if(!d.directions?.length)$('#directions').append(el('p','Пока недостаточно независимых внедрений с подтверждённой историей. Направления появятся по мере накопления базы.','empty'));$('#source-list').replaceChildren(...d.sources.map(s=>{const a=el('a',s.name+' ↗');a.href=safeLink(s.url)||'#';a.target='_blank';a.rel='noopener noreferrer';return a;}));}).catch(()=>{$('#notice').textContent='Не удалось загрузить подборку. Обновите страницу позднее.';$('#updated').textContent='Данные временно недоступны';});
+fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(d=>{data=d;$('#updated').textContent='Проверено: '+date(d.checked_at);const stale=d.last_successful_scan&&Date.now()-new Date(d.last_successful_scan)>9*86400000;$('#notice').textContent=d.pilot?'Пилотная подборка. Автоматический сбор ещё не включён. Исторические кейсы отмечены отдельно.':stale?'Обновление задерживается. Ниже — последняя успешно опубликованная подборка.':'Последний успешный сбор: '+date((d.last_successful_scan||'').slice(0,10))+'. Новые кейсы и ранее найденные практики доступны в архиве.';render();if(location.hash.startsWith('#case-'))openCase(location.hash.slice(6));$('#issues').replaceChildren(...(d.issues||[]).map(issue));renderAnalysis();$('#source-list').replaceChildren(...d.sources.map(s=>{const a=el('a',s.name+' ↗');a.href=safeLink(s.url)||'#';a.target='_blank';a.rel='noopener noreferrer';return a;}));}).catch(()=>{$('#notice').textContent='Не удалось загрузить подборку. Обновите страницу позднее.';$('#updated').textContent='Данные временно недоступны';});
 
 
 function visualPages(issue) {
